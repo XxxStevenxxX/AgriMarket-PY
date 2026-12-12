@@ -110,9 +110,6 @@ curl http://localhost:8000/health
 
 Los volúmenes `agrimarket_db` y `agrimarket_uploads` conservan la base de datos y las fotografías al recrear los contenedores. Configura copias de seguridad periódicas para PostgreSQL y el volumen de imágenes.
 
-## 7. Reglas de inventario
-
-
 ## 7. Reglas de inventario y concurrencia
 
 - Al crear una solicitud, se comprueba que el producto esté publicado y que existan unidades suficientes, considerando las solicitudes pendientes.
