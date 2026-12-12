@@ -1,0 +1,42 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-agrimarket}
+      POSTGRES_USER: ${POSTGRES_USER:-agrimarket}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Define POSTGRES_PASSWORD en .env}
+    volumes:
+      - agrimarket_db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-agrimarket} -d ${POSTGRES_DB:-agrimarket}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  web:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      APP_ENV: production
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-agrimarket}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-agrimarket}
+      AUTO_CREATE_TABLES: "false"
+      UPLOAD_DIR: /app/static/uploads
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    volumes:
+      - agrimarket_uploads:/app/static/uploads
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  agrimarket_db:
+  agrimarket_uploads:

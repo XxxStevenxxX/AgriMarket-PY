@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="AgriMarket conecta directamente productores agrícolas y consumidores.">
+  <title>{% block title %}AgriMarket · Del campo a tu mesa{% endblock %}</title>
+  <link rel="stylesheet" href="/static/css/styles.css">
+</head>
+<body>
+<header class="site-header">
+  <div class="container nav-wrap">
+    <a class="brand" href="/"><span class="brand-mark">✦</span><span>Agri<span>Market</span><small>Del campo a tu mesa</small></span></a>
+    <nav>
+      <a href="/">Catálogo</a><a href="/mis-solicitudes">Mis solicitudes</a>
+      {% if request.session.get('producer_id') %}
+        <a href="/panel">Mi panel</a>
+        <form class="inline" method="post" action="/productores/salir"><input type="hidden" name="csrf" value="{{ csrf_token }}"><button class="nav-link" type="submit">Salir</button></form>
+      {% else %}
+        <a href="/productores/ingresar">Soy productor</a>
+      {% endif %}
+    </nav>
+  </div>
+</header>
+<main class="container page">
+  {% for item in flashes %}<div class="flash {{ item.kind }}">{{ item.message }}</div>{% endfor %}
+  {% block content %}{% endblock %}
+</main>
+<footer class="site-footer"><div class="container footer-inner"><strong>AgriMarket</strong><span>Del campo a tu mesa · Conectando productores y consumidores.</span><span class="muted">MVP académico · Pagos y entregas se acuerdan directamente.</span></div></footer>
+</body></html>

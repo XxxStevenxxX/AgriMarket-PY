@@ -1,0 +1,18 @@
+{% extends 'base.html' %}{% block title %}Catálogo agrícola · AgriMarket{% endblock %}
+{% block content %}
+<section class="hero"><div><p class="eyebrow">Del campo a tu mesa</p><h1>Alimentos frescos, <em>directo del productor.</em></h1><p>Explora productos locales, conoce su origen y envía una solicitud sin crear una cuenta.</p></div><div class="hero-art">🌱<span>🥬</span><span>🍅</span><span>🥑</span></div></section>
+<section class="section-head"><div><p class="eyebrow">Catálogo público</p><h2>Encuentra lo que buscas</h2></div><span class="count">{{ products|length }} productos</span></section>
+<form class="filters" method="get" action="/">
+  <label class="search">Buscar producto<input name="q" value="{{ q }}" placeholder="Ej. papa criolla, tomate, café..."></label>
+  <label>Categoría<select name="category"><option value="">Todas</option>{% for key,label in categories.items() %}<option value="{{ key }}" {% if selected_category==key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  <label>Departamento<select name="department"><option value="">Todos</option>{% for value in departments %}<option {% if selected_department==value %}selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
+  <label class="check"><input type="checkbox" name="available" value="true" {% if available_only %}checked{% endif %}> Solo disponibles</label>
+  <button class="btn primary" type="submit">Buscar</button><a class="btn light" href="/">Limpiar</a>
+</form>
+{% if products %}<div class="product-grid">
+  {% for product in products %}<article class="product-card">
+    <a class="product-photo" href="/productos/{{ product.id }}">{% if product.photo_path %}<img src="{{ product.photo_path }}" alt="{{ product.name }}">{% else %}<span>🌿</span>{% endif %}</a>
+    <div class="product-info"><span class="tag">{{ categories.get(product.category, product.category) }}</span><h3><a href="/productos/{{ product.id }}">{{ product.name }}</a></h3><p class="muted">{{ product.producer.farm }} · {{ product.producer.municipality }}, {{ product.producer.department }}</p><div class="price">${{ '{:,.0f}'.format(product.price|float).replace(',', '.') }} <small>/ {{ product.unit }}</small></div><p class="stock">{% if availability[product.id] > 0 %}{{ availability[product.id] }} {{ product.unit }} disponibles{% else %}<span class="status agotado">Agotado o reservado</span>{% endif %}</p><a class="btn outline full" href="/productos/{{ product.id }}">Ver producto</a></div>
+  </article>{% endfor %}
+</div>{% else %}<div class="empty"><span>🌾</span><h3>No encontramos productos</h3><p>Prueba con otra palabra clave o modifica los filtros de búsqueda.</p><a class="btn light" href="/">Ver todo el catálogo</a></div>{% endif %}
+{% endblock %}

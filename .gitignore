@@ -1,0 +1,38 @@
+
+# Variables de entorno y secretos
+.env
+.env.*
+!.env.example
+
+# Entornos virtuales de Python
+.venv/
+.venv-*/
+venv/
+env/
+
+# Archivos temporales de Python
+__pycache__/
+.pytest_cache/
+*.py[cod]
+
+# Bases de datos locales
+*.db
+*.sqlite
+*.sqlite3
+
+# Archivos de cobertura
+.coverage
+htmlcov/
+
+# Archivos de compilación
+build/
+dist/
+*.egg-info/
+
+# Fotografías y archivos cargados localmente
+static/uploads/*
+!static/uploads/.gitkeep
+
+# Archivos del sistema operativo
+.DS_Store
+Thumbs.db
