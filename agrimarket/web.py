@@ -21,6 +21,8 @@ from .services.images import ImageStorageService
 from .services.notifications import NotificationService
 from .services.products import ProductService
 from .services.requests import PurchaseRequestService
+from datetime import timezone
+from zoneinfo import ZoneInfo
 
 
 def flash(request: Request, message: str, kind: str = "success") -> None:
@@ -39,6 +41,22 @@ def verify_csrf(request: Request, supplied: str) -> None:
     expected = request.session.get("_csrf", "")
     if not expected or not compare_digest(expected, supplied or ""):
         raise HTTPException(status_code=403, detail="La sesión del formulario expiró. Recarga la página e inténtalo de nuevo.")
+
+BOGOTA_TZ = ZoneInfo("America/Bogota")
+
+
+def format_local_datetime(value):
+    """
+    Convierte una fecha almacenada en UTC a la hora de Colombia.
+    SQLite puede devolver fechas sin tzinfo, que aquí se interpretan como UTC.
+    """
+    if value is None:
+        return ""
+
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=timezone.utc)
+
+    return value.astimezone(BOGOTA_TZ).strftime("%d/%m/%Y %H:%M")
 
 
 def render(request: Request, templates: Jinja2Templates, name: str, context: dict | None = None, status_code: int = 200):
@@ -82,8 +100,16 @@ def create_app(settings: Settings | None = None, engine=None, create_tables: boo
     static_dir = BASE_DIR / "static"
     app.mount("/static", StaticFiles(directory=static_dir), name="static")
     templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
-    templates.env.globals.update(categories=CATEGORIES, units=UNITS, departments=DEPARTMENTS,
-                                 production_types=PRODUCTION_TYPES, rejection_reasons=REJECTION_REASONS)
+
+    templates.env.filters["local_datetime"] = format_local_datetime
+
+    templates.env.globals.update(
+        categories=CATEGORIES,
+        units=UNITS,
+        departments=DEPARTMENTS,
+        production_types=PRODUCTION_TYPES,
+        rejection_reasons=REJECTION_REASONS
+    )
 
     should_create = settings.auto_create_tables if create_tables is None else create_tables
     if should_create:
