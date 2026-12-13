@@ -1,4 +1,4 @@
-﻿from pathlib import Path
+from pathlib import Path
 import logging
 from uuid import uuid4
 from secrets import compare_digest
@@ -20,6 +20,7 @@ from .services.auth import AuthService
 from .services.marketplace import MarketplaceService
 from .services.catalog import CatalogService
 from .services.images import ImageStorageService
+from .services.cloudinary_images import CloudinaryImageStorageService, cloudinary_image_url
 from .services.notifications import NotificationService
 from .services.products import ProductService
 from .services.requests import PurchaseRequestService
@@ -42,7 +43,7 @@ def csrf_token(request: Request) -> str:
 def verify_csrf(request: Request, supplied: str) -> None:
     expected = request.session.get("_csrf", "")
     if not expected or not compare_digest(expected, supplied or ""):
-        raise HTTPException(status_code=403, detail="La sesiÃ³n del formulario expirÃ³. Recarga la pÃ¡gina e intÃ©ntalo de nuevo.")
+        raise HTTPException(status_code=403, detail="La sesión del formulario expiró. Recarga la página e inténtalo de nuevo.")
 
 BOGOTA_TZ = ZoneInfo("America/Bogota")
 
@@ -50,7 +51,7 @@ BOGOTA_TZ = ZoneInfo("America/Bogota")
 def format_local_datetime(value):
     """
     Convierte una fecha almacenada en UTC a la hora de Colombia.
-    SQLite puede devolver fechas sin tzinfo, que aquÃ­ se interpretan como UTC.
+    SQLite puede devolver fechas sin tzinfo, que aquí se interpretan como UTC.
     """
     if value is None:
         return ""
@@ -67,6 +68,20 @@ def render(request: Request, templates: Jinja2Templates, name: str, context: dic
     return templates.TemplateResponse(request=request, name=name, context=ctx, status_code=status_code)
 
 
+def delete_image_safely(image_service, reference: str | None, logger, operation: str) -> None:
+    """Intenta limpiar una imagen sin revertir operaciones ya confirmadas."""
+    if not reference:
+        return
+
+    try:
+        image_service.delete(reference)
+    except Exception:
+        logger.exception(
+            "No se pudo limpiar una fotografía después de: %s.",
+            operation,
+        )
+
+
 def require_producer(request: Request, db: Session):
     producer_id = request.session.get("producer_id")
     if not producer_id:
@@ -78,7 +93,7 @@ def require_producer(request: Request, db: Session):
         return None
     return producer
 
-# Precios exclusivamente ilustrativos para el catÃ¡logo de referencia.
+# Precios exclusivamente ilustrativos para el catálogo de referencia.
 DEMO_PRICES = {
     "kilo": 5000,
     "libra": 3000,
@@ -89,7 +104,7 @@ DEMO_PRICES = {
 
 
 def get_demo_price(unit: str) -> int:
-    """Obtiene un precio ilustrativo segÃºn la unidad del producto."""
+    """Obtiene un precio ilustrativo según la unidad del producto."""
     return DEMO_PRICES.get(unit.lower(), 0)
 
 
@@ -108,7 +123,18 @@ def create_app(settings: Settings | None = None, engine=None, create_tables: boo
     app.state.products = ProductService()
     app.state.requests = PurchaseRequestService()
     app.state.notifications = NotificationService()
-    app.state.images = ImageStorageService(settings.upload_dir, settings.max_upload_bytes)
+    if settings.image_storage_backend == "cloudinary":
+        app.state.images = CloudinaryImageStorageService(
+            max_bytes=settings.max_upload_bytes,
+            folder=settings.cloudinary_folder,
+        )
+    else:
+        app.state.images = ImageStorageService(
+            settings.upload_dir,
+            settings.max_upload_bytes,
+        )
+
+
     app.add_middleware(
         SessionMiddleware, secret_key=settings.secret_key, session_cookie=settings.session_cookie,
         same_site="lax", https_only=settings.secure_cookies, max_age=60 * 60 * 12,
@@ -118,6 +144,7 @@ def create_app(settings: Settings | None = None, engine=None, create_tables: boo
     templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 
     templates.env.filters["local_datetime"] = format_local_datetime
+    templates.env.filters["product_image_url"] = cloudinary_image_url
 
     templates.env.globals.update(
         categories=CATEGORIES,
@@ -167,7 +194,7 @@ def create_app(settings: Settings | None = None, engine=None, create_tables: boo
             db, q, category, department, available
         )
 
-        # Productos informativos del catÃ¡logo maestro.
+        # Productos informativos del catálogo maestro.
         # No dependen de la base de datos ni representan ofertas de compra.
         term = q.strip().casefold()
         reference_products = []
@@ -250,7 +277,7 @@ def create_app(settings: Settings | None = None, engine=None, create_tables: boo
                 "name": name, "phone": phone, "quantity": quantity, "note": note,
             })
             db.commit()
-            flash(request, f"Solicitud {created.code} enviada. El productor recibiÃ³ una notificaciÃ³n.")
+            flash(request, f"Solicitud {created.code} enviada. El productor recibió una notificación.")
             return RedirectResponse("/mis-solicitudes", status_code=303)
         except DomainError as exc:
             db.rollback()
@@ -269,9 +296,9 @@ def create_app(settings: Settings | None = None, engine=None, create_tables: boo
         verify_csrf(request, csrf)
         found = app.state.requests.find_by_code_and_phone(db, code, phone)
         if not found:
-            flash(request, "No encontramos una solicitud con ese cÃ³digo y celular.", "error")
+            flash(request, "No encontramos una solicitud con ese código y celular.", "error")
         elif found.consumer_session_id != request.session.get("consumer_id"):
-            # La consulta por cÃ³digo + celular permite recuperar el estado sin exponer una lista de terceros.
+            # La consulta por código + celular permite recuperar el estado sin exponer una lista de terceros.
             return render(request, templates, "my_requests.html", {"requests": [], "lookup_request": found})
         return RedirectResponse("/mis-solicitudes", status_code=303)
 
@@ -297,7 +324,7 @@ def create_app(settings: Settings | None = None, engine=None, create_tables: boo
             request.session.clear()
             request.session["producer_id"] = producer.id
             csrf_token(request)
-            flash(request, f"Â¡Bienvenido(a), {producer.name}! Tu cuenta estÃ¡ lista.")
+            flash(request, f"¡Bienvenido(a), {producer.name}! Tu cuenta está lista.")
             return RedirectResponse("/panel", status_code=303)
         except DomainError as exc:
             db.rollback()
@@ -330,7 +357,7 @@ def create_app(settings: Settings | None = None, engine=None, create_tables: boo
     def logout(request: Request, csrf: str = Form(...)):
         verify_csrf(request, csrf)
         request.session.clear()
-        flash(request, "La sesiÃ³n se cerrÃ³ correctamente.")
+        flash(request, "La sesión se cerró correctamente.")
         return RedirectResponse("/", status_code=303)
 
     @app.get("/panel", response_class=HTMLResponse, name="dashboard")
@@ -363,6 +390,8 @@ def create_app(settings: Settings | None = None, engine=None, create_tables: boo
         producer = require_producer(request, db)
         if not producer:
             return RedirectResponse("/productores/ingresar", status_code=303)
+
+        photo_path = None
         try:
             data = {"name": name, "description": description, "category": category, "unit": unit,
                     "price": price, "quantity": quantity}
@@ -370,12 +399,24 @@ def create_app(settings: Settings | None = None, engine=None, create_tables: boo
             photo_path = app.state.images.save(photo)
             product = app.state.products.create(db, producer.id, data, photo_path)
             db.commit()
-            flash(request, f"{product.name} quedÃ³ publicado en el catÃ¡logo.")
-            return RedirectResponse("/panel", status_code=303)
         except DomainError as exc:
             db.rollback()
+            delete_image_safely(
+                app.state.images, photo_path, logger,
+                "fallo al crear un producto",
+            )
             flash(request, str(exc), "error")
             return render(request, templates, "product_form.html", {"product": None, "values": locals()}, 400)
+        except Exception:
+            db.rollback()
+            delete_image_safely(
+                app.state.images, photo_path, logger,
+                "fallo inesperado al crear un producto",
+            )
+            raise
+
+        flash(request, f"{product.name} qued\u00f3 publicado en el cat\u00e1logo.")
+        return RedirectResponse("/panel", status_code=303)
 
     @app.get("/panel/productos/{product_id}/editar", response_class=HTMLResponse, name="edit_product")
     def edit_product_page(request: Request, product_id: str, db: Session = Depends(get_db)):
@@ -398,23 +439,47 @@ def create_app(settings: Settings | None = None, engine=None, create_tables: boo
         producer = require_producer(request, db)
         if not producer:
             return RedirectResponse("/productores/ingresar", status_code=303)
+
+        new_photo_path = None
+        old_photo = None
+
         try:
             product = app.state.products.owned(db, product_id, producer.id, lock=True)
             old_photo = product.photo_path
             data = {"name": name, "description": description, "category": category, "unit": unit,
                     "price": price, "quantity": quantity}
             app.state.products.validate(data)
-            photo_path = app.state.images.save(photo)
-            app.state.products.update(db, product, data, photo_path)
+
+            new_photo_path = app.state.images.save(photo)
+
+
+            app.state.products.update(db, product, data, new_photo_path)
             db.commit()
-            if photo_path and old_photo:
-                app.state.images.delete(old_photo)
-            flash(request, "La publicaciÃ³n se actualizÃ³ correctamente.")
-            return RedirectResponse("/panel", status_code=303)
+
         except DomainError as exc:
             db.rollback()
+            delete_image_safely(
+                app.state.images, new_photo_path, logger,
+                "fallo al editar un producto",
+            )
             flash(request, str(exc), "error")
             return RedirectResponse(f"/panel/productos/{product_id}/editar", status_code=303)
+        except Exception:
+            db.rollback()
+            delete_image_safely(
+                app.state.images, new_photo_path, logger,
+                "fallo inesperado al editar un producto",
+            )
+            raise
+
+        if new_photo_path and old_photo:
+            delete_image_safely(
+                app.state.images, old_photo, logger,
+                "reemplazo de la fotografía anterior",
+            )
+
+        flash(request, "La publicación se actualizó correctamente.")
+        return RedirectResponse("/panel", status_code=303)
 
     @app.post("/panel/productos/{product_id}/estado", name="product_status")
     def product_status(request: Request, product_id: str, csrf: str = Form(...), status: str = Form(...),
@@ -427,7 +492,7 @@ def create_app(settings: Settings | None = None, engine=None, create_tables: boo
             product = app.state.products.owned(db, product_id, producer.id, lock=True)
             app.state.products.change_status(product, status)
             db.commit()
-            flash(request, "El estado de la publicaciÃ³n se actualizÃ³.")
+            flash(request, "El estado de la publicación se actualizó.")
         except DomainError as exc:
             db.rollback()
             flash(request, str(exc), "error")
@@ -444,8 +509,11 @@ def create_app(settings: Settings | None = None, engine=None, create_tables: boo
             old_photo = product.photo_path
             app.state.products.delete(db, product)
             db.commit()
-            app.state.images.delete(old_photo)
-            flash(request, "La publicaciÃ³n se eliminÃ³.")
+            delete_image_safely(
+                app.state.images, old_photo, logger,
+                "operación confirmada",
+            )
+            flash(request, "La publicación se eliminó.")
         except DomainError as exc:
             db.rollback()
             flash(request, str(exc), "error")
@@ -460,7 +528,7 @@ def create_app(settings: Settings | None = None, engine=None, create_tables: boo
         try:
             item = app.state.requests.accept(db, request_id, producer.id)
             db.commit()
-            flash(request, f"La solicitud {item.code} fue aceptada y el inventario se actualizÃ³.")
+            flash(request, f"La solicitud {item.code} fue aceptada y el inventario se actualizó.")
         except DomainError as exc:
             db.rollback()
             flash(request, str(exc), "error")
@@ -490,21 +558,21 @@ def create_app(settings: Settings | None = None, engine=None, create_tables: boo
             return RedirectResponse("/productores/ingresar", status_code=303)
         app.state.notifications.mark_all_read(db, producer.id)
         db.commit()
-        flash(request, "Notificaciones marcadas como leÃ­das.")
+        flash(request, "Notificaciones marcadas como leídas.")
         return RedirectResponse("/panel", status_code=303)
 
     @app.exception_handler(HTTPException)
     async def http_exception_handler(request: Request, exc: HTTPException):
         if exc.status_code == 404:
-            return render(request, templates, "error.html", {"title": "PÃ¡gina no encontrada", "message": "El recurso solicitado no existe."}, 404)
+            return render(request, templates, "error.html", {"title": "Página no encontrada", "message": "El recurso solicitado no existe."}, 404)
         return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)
 
     @app.exception_handler(Exception)
     async def unexpected_exception_handler(request: Request, exc: Exception):
         # Registrar el detalle en servidor sin exponer trazas al navegador.
-        logger.exception("Error no controlado durante una peticiÃ³n", exc_info=exc)
+        logger.exception("Error no controlado durante una petición", exc_info=exc)
         return render(request, templates, "error.html", {
-            "title": "OcurriÃ³ un error", "message": "No fue posible completar la operaciÃ³n. IntÃ©ntalo nuevamente."
+            "title": "Ocurrió un error", "message": "No fue posible completar la operación. Inténtalo nuevamente."
         }, 500)
 
     return app

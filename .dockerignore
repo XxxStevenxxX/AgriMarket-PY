@@ -1,9 +1,46 @@
+# Version control
 .git
+.git/**
+
+# Python virtual environments
 .venv
-__pycache__
-.pytest_cache
-*.py[cod]
-*.db
+.venv/
+.venv-*/
+venv/
+env/
+
+# Environment variables and secrets
 .env
+.env.*
+**/.env
+**/.env.*
+
+# Python cache and tests
+__pycache__/
+**/__pycache__/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.py[cod]
+.coverage
+htmlcov/
+tests/
+
+# Local databases
+*.db
+*.sqlite
+*.sqlite3
+
+# Local dependencies and builds
+node_modules/
+dist/
+build/
+
+# Locally uploaded images
 static/uploads/*
 !static/uploads/.gitkeep
+
+# Temporary files
+*.log
+.DS_Store
+Thumbs.db

@@ -1,4 +1,4 @@
-﻿"""
+"""
 Catálogo maestro de ofertas comerciales de AgriMarket.
 
 Estos productos son ofertas reales de demostración:

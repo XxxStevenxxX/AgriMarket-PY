@@ -1,0 +1,9 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+insert_final_newline = true
+
+[*.{py,html,css,js,ts,vue,json,md,txt,toml,ini,yaml,yml,sql,xml,sh,ps1}]
+charset = utf-8
