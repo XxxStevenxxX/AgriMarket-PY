@@ -36,3 +36,5 @@ static/uploads/*
 # Archivos del sistema operativo
 .DS_Store
 Thumbs.db
+
+static/css/styles.css.backup

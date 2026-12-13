@@ -1,18 +1,251 @@
-{% extends 'base.html' %}{% block title %}Catálogo agrícola · AgriMarket{% endblock %}
+
+{% extends 'base.html' %}
+
+{% block title %}Catálogo agrícola · AgriMarket{% endblock %}
+
 {% block content %}
-<section class="hero"><div><p class="eyebrow">Del campo a tu mesa</p><h1>Alimentos frescos, <em>directo del productor.</em></h1><p>Explora productos locales, conoce su origen y envía una solicitud sin crear una cuenta.</p></div><div class="hero-art">🌱<span>🥬</span><span>🍅</span><span>🥑</span></div></section>
-<section class="section-head"><div><p class="eyebrow">Catálogo público</p><h2>Encuentra lo que buscas</h2></div><span class="count">{{ products|length }} productos</span></section>
+
+<section class="hero">
+    <div>
+        <p class="eyebrow">Del campo a tu mesa</p>
+        <h1>Alimentos frescos, <em>directo del productor.</em></h1>
+        <p>
+            Explora productos locales, conoce su origen y envía
+            una solicitud sin crear una cuenta.
+        </p>
+    </div>
+
+    <div class="hero-art">
+        🌱<span>🥬</span><span>🍅</span><span>🥑</span>
+    </div>
+</section>
+
+<section class="section-head">
+    <div>
+        <p class="eyebrow">Catálogo público</p>
+        <h2>Encuentra lo que buscas</h2>
+    </div>
+
+    <span class="count">
+        {{ products|length + reference_products|length }} productos
+    </span>
+</section>
+
 <form class="filters" method="get" action="/">
-  <label class="search">Buscar producto<input name="q" value="{{ q }}" placeholder="Ej. papa criolla, tomate, café..."></label>
-  <label>Categoría<select name="category"><option value="">Todas</option>{% for key,label in categories.items() %}<option value="{{ key }}" {% if selected_category==key %}selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
-  <label>Departamento<select name="department"><option value="">Todos</option>{% for value in departments %}<option {% if selected_department==value %}selected{% endif %}>{{ value }}</option>{% endfor %}</select></label>
-  <label class="check"><input type="checkbox" name="available" value="true" {% if available_only %}checked{% endif %}> Solo disponibles</label>
-  <button class="btn primary" type="submit">Buscar</button><a class="btn light" href="/">Limpiar</a>
+    <label class="search">
+        Buscar producto
+        <input
+            name="q"
+            value="{{ q }}"
+            placeholder="Ej. papa criolla, tomate, café..."
+        >
+    </label>
+
+    <label>
+        Categoría
+        <select name="category">
+            <option value="">Todas</option>
+            {% for key, label in categories.items() %}
+                <option
+                    value="{{ key }}"
+                    {% if selected_category == key %}selected{% endif %}
+                >
+                    {{ label }}
+                </option>
+            {% endfor %}
+        </select>
+    </label>
+
+    <label>
+        Departamento
+        <select name="department">
+            <option value="">Todos</option>
+            {% for value in departments %}
+                <option
+                    value="{{ value }}"
+                    {% if selected_department == value %}selected{% endif %}
+                >
+                    {{ value }}
+                </option>
+            {% endfor %}
+        </select>
+    </label>
+
+    <label class="check">
+        <input
+            type="checkbox"
+            name="available"
+            value="true"
+            {% if available_only %}checked{% endif %}
+        >
+        Solo disponibles
+    </label>
+
+    <button class="btn primary" type="submit">Buscar</button>
+    <a class="btn light" href="/">Limpiar</a>
 </form>
-{% if products %}<div class="product-grid">
-  {% for product in products %}<article class="product-card">
-    <a class="product-photo" href="/productos/{{ product.id }}">{% if product.photo_path %}<img src="{{ product.photo_path }}" alt="{{ product.name }}">{% else %}<span>🌿</span>{% endif %}</a>
-    <div class="product-info"><span class="tag">{{ categories.get(product.category, product.category) }}</span><h3><a href="/productos/{{ product.id }}">{{ product.name }}</a></h3><p class="muted">{{ product.producer.farm }} · {{ product.producer.municipality }}, {{ product.producer.department }}</p><div class="price">${{ '{:,.0f}'.format(product.price|float).replace(',', '.') }} <small>/ {{ product.unit }}</small></div><p class="stock">{% if availability[product.id] > 0 %}{{ availability[product.id] }} {{ product.unit }} disponibles{% else %}<span class="status agotado">Agotado o reservado</span>{% endif %}</p><a class="btn outline full" href="/productos/{{ product.id }}">Ver producto</a></div>
-  </article>{% endfor %}
-</div>{% else %}<div class="empty"><span>🌾</span><h3>No encontramos productos</h3><p>Prueba con otra palabra clave o modifica los filtros de búsqueda.</p><a class="btn light" href="/">Ver todo el catálogo</a></div>{% endif %}
+
+{% if products %}
+<section class="catalog-section">
+
+    <div class="section-head">
+        <div>
+            <p class="eyebrow">Ofertas reales</p>
+            <h2>Publicaciones de productores</h2>
+            <p class="muted">
+                Productos publicados por agricultores registrados en AgriMarket.
+            </p>
+        </div>
+        <span class="count">{{ products|length }} publicaciones</span>
+    </div>
+
+    <div class="product-grid">
+        {% for product in products %}
+        <article class="product-card">
+
+            <a class="product-photo" href="/productos/{{ product.id }}">
+                {% if product.photo_path %}
+                    <img src="{{ product.photo_path }}" alt="{{ product.name }}">
+                {% else %}
+                    <span>🌿</span>
+                {% endif %}
+            </a>
+
+            <div class="product-info">
+                <span class="tag">
+                    {{ categories.get(product.category, product.category) }}
+                </span>
+
+                <h3>
+                    <a href="/productos/{{ product.id }}">
+                        {{ product.name }}
+                    </a>
+                </h3>
+
+                <p class="muted">
+                    {{ product.producer.farm }} ·
+                    {{ product.producer.municipality }},
+                    {{ product.producer.department }}
+                </p>
+
+                <div class="price">
+                    ${{ '{:,.0f}'.format(product.price|float).replace(',', '.') }}
+                    <small>/ {{ product.unit }}</small>
+                </div>
+
+                <p class="stock">
+                    {% if availability[product.id] > 0 %}
+                        {{ availability[product.id] }} {{ product.unit }} disponibles
+                    {% else %}
+                        <span class="status agotado">
+                            Agotado o reservado
+                        </span>
+                    {% endif %}
+                </p>
+
+                <a class="btn outline full" href="/productos/{{ product.id }}">
+                    Ver producto
+                </a>
+            </div>
+
+        </article>
+        {% endfor %}
+    </div>
+
+</section>
+{% endif %}
+
+
+{% if reference_products %}
+<section class="catalog-section reference-section">
+
+    <div class="section-head">
+        <div>
+            <p class="eyebrow">Guía de productos agrícolas</p>
+            <h2>Catálogo de referencia</h2>
+            <p class="muted">
+                Conoce diferentes productos del sector agrícola.
+                Estas fichas son informativas y no representan ofertas de venta.
+            </p>
+        </div>
+
+        <span class="count">
+            {{ reference_products|length }} referencias
+        </span>
+    </div>
+
+
+    <div class="product-grid">
+        {% for item in reference_products %}
+        <a
+            class="product-card reference-card reference-card-link"
+            href="/catalogo/referencia/{{ item.id }}"
+            aria-label="Explorar {{ item.name }}"
+        >
+
+            <div class="product-photo reference-photo">
+                {% if item.image_path %}
+                    <img
+                        src="{{ item.image_path }}"
+                        alt="Fotografía de {{ item.name }}"
+                        loading="lazy"
+                    >
+                {% else %}
+                    <span>{{ item.emoji }}</span>
+                {% endif %}
+            </div>
+
+            <div class="product-info">
+
+                <span class="tag">
+                    {{ categories.get(item.category, item.category) }}
+                </span>
+
+                <h3>{{ item.name }}</h3>
+
+                <p class="muted reference-description">
+                    {{ item.description }}
+                </p>
+
+                <p class="reference-unit">
+                    Unidad de referencia:
+                    <strong>{{ item.unit }}</strong>
+                </p>
+
+                <span class="status reference-status">
+                    Producto de referencia
+                </span>
+
+                <p class="reference-explore">
+                    Explorar producto →
+                </p>
+
+            </div>
+
+        </a>
+        {% endfor %}
+    </div>
+
+</section>
+{% endif %}
+
+{% if not products and not reference_products %}
+<div class="empty">
+    <span>🌾</span>
+    <h3>No encontramos productos</h3>
+    <p>
+        Prueba con otra palabra clave o modifica los filtros de búsqueda.
+    </p>
+    <a class="btn light" href="/">Ver todo el catálogo</a>
+</div>
+{% elif not products %}
+<div class="empty compact">
+    <h3>Aún no hay publicaciones de productores</h3>
+    <p>
+        Puedes explorar el catálogo de referencia mientras los productores
+        publican sus productos.
+    </p>
+</div>
+{% endif %}
+
 {% endblock %}

@@ -1,4 +1,4 @@
-from pathlib import Path
+﻿from pathlib import Path
 import logging
 from uuid import uuid4
 from secrets import compare_digest
@@ -13,9 +13,11 @@ from .config import Settings, BASE_DIR
 from .database import Base, build_engine, build_session_factory, get_db
 from .models import SequenceCounter, Product, PurchaseRequest
 from .constants import CATEGORIES, UNITS, DEPARTMENTS, PRODUCTION_TYPES, REJECTION_REASONS
+from .data.catalog import get_reference_products
 from .exceptions import DomainError
 from .security import csrf_value, normalize_phone
 from .services.auth import AuthService
+from .services.marketplace import MarketplaceService
 from .services.catalog import CatalogService
 from .services.images import ImageStorageService
 from .services.notifications import NotificationService
@@ -40,7 +42,7 @@ def csrf_token(request: Request) -> str:
 def verify_csrf(request: Request, supplied: str) -> None:
     expected = request.session.get("_csrf", "")
     if not expected or not compare_digest(expected, supplied or ""):
-        raise HTTPException(status_code=403, detail="La sesión del formulario expiró. Recarga la página e inténtalo de nuevo.")
+        raise HTTPException(status_code=403, detail="La sesiÃ³n del formulario expirÃ³. Recarga la pÃ¡gina e intÃ©ntalo de nuevo.")
 
 BOGOTA_TZ = ZoneInfo("America/Bogota")
 
@@ -48,7 +50,7 @@ BOGOTA_TZ = ZoneInfo("America/Bogota")
 def format_local_datetime(value):
     """
     Convierte una fecha almacenada en UTC a la hora de Colombia.
-    SQLite puede devolver fechas sin tzinfo, que aquí se interpretan como UTC.
+    SQLite puede devolver fechas sin tzinfo, que aquÃ­ se interpretan como UTC.
     """
     if value is None:
         return ""
@@ -75,6 +77,20 @@ def require_producer(request: Request, db: Session):
         request.session.pop("producer_id", None)
         return None
     return producer
+
+# Precios exclusivamente ilustrativos para el catÃ¡logo de referencia.
+DEMO_PRICES = {
+    "kilo": 5000,
+    "libra": 3000,
+    "unidad": 4000,
+    "docena": 12000,
+    "litro": 4500,
+}
+
+
+def get_demo_price(unit: str) -> int:
+    """Obtiene un precio ilustrativo segÃºn la unidad del producto."""
+    return DEMO_PRICES.get(unit.lower(), 0)
 
 
 def create_app(settings: Settings | None = None, engine=None, create_tables: bool | None = None) -> FastAPI:
@@ -115,10 +131,17 @@ def create_app(settings: Settings | None = None, engine=None, create_tables: boo
     if should_create:
         Base.metadata.create_all(bind=engine)
         with factory() as db:
-            counter = db.get(SequenceCounter, "purchase_request")
-            if counter is None:
-                db.add(SequenceCounter(key="purchase_request", value=1000))
-                db.commit()
+            try:
+                counter = db.get(SequenceCounter, "purchase_request")
+                if counter is None:
+                    db.add(SequenceCounter(key="purchase_request", value=1000))
+                    db.flush()
+
+                MarketplaceService().initialize(db)
+
+            except Exception:
+                db.rollback()
+                raise
 
     @app.get("/health", include_in_schema=False)
     def health(db: Session = Depends(get_db)):
@@ -131,14 +154,82 @@ def create_app(settings: Settings | None = None, engine=None, create_tables: boo
         return {"status": "ok", "database": "ok", "version": app.version}
 
     @app.get("/", response_class=HTMLResponse, name="catalog")
-    def catalog_page(request: Request, q: str = "", category: str = "", department: str = "", available: bool = False,
-                     db: Session = Depends(get_db)):
-        products = app.state.catalog.search(db, q, category, department, available)
+    def catalog_page(
+        request: Request,
+        q: str = "",
+        category: str = "",
+        department: str = "",
+        available: bool = False,
+        db: Session = Depends(get_db)
+        ):
+        # Publicaciones reales realizadas por los productores.
+        products = app.state.catalog.search(
+            db, q, category, department, available
+        )
+
+        # Productos informativos del catÃ¡logo maestro.
+        # No dependen de la base de datos ni representan ofertas de compra.
+        term = q.strip().casefold()
+        reference_products = []
+
+        for reference in get_reference_products():
+            search_text = " ".join([
+                reference["name"],
+                reference["description"],
+                CATEGORIES.get(
+                    reference["category"],
+                    reference["category"]
+                ),
+                reference["unit"],
+            ]).casefold()
+
+            if term and term not in search_text:
+                continue
+
+            if category and reference["category"] != category:
+                continue
+
+            reference_products.append(reference)
+
         return render(request, templates, "catalog.html", {
-            "products": products, "q": q, "selected_category": category,
-            "selected_department": department, "available_only": available,
-            "availability": app.state.products.availability_map(db, products),
+            "products": products,
+            "reference_products": reference_products,
+            "q": q,
+            "selected_category": category,
+            "selected_department": department,
+            "available_only": available,
+            "availability": app.state.products.availability_map(
+                db, products
+            ),
         })
+
+    @app.get(
+        "/catalogo/referencia/{product_id}",
+        response_class=HTMLResponse,
+        name="reference_product_detail",
+    )
+    def reference_product_detail(request: Request, product_id: str):
+        reference_products = get_reference_products()
+
+        product = next(
+            (item for item in reference_products if item["id"] == product_id),
+            None,
+        )
+
+        if not product:
+            raise HTTPException(
+                status_code=404,
+                detail="Producto de referencia no encontrado.",
+            )
+
+        return render(
+        request,
+        templates,
+        "reference_detail.html",{
+        "product": product,
+        "demo_price": get_demo_price(product["unit"]),
+      },
+    )
 
     @app.get("/productos/{product_id}", response_class=HTMLResponse, name="product_detail")
     def product_detail(request: Request, product_id: str, db: Session = Depends(get_db)):
@@ -159,7 +250,7 @@ def create_app(settings: Settings | None = None, engine=None, create_tables: boo
                 "name": name, "phone": phone, "quantity": quantity, "note": note,
             })
             db.commit()
-            flash(request, f"Solicitud {created.code} enviada. El productor recibió una notificación.")
+            flash(request, f"Solicitud {created.code} enviada. El productor recibiÃ³ una notificaciÃ³n.")
             return RedirectResponse("/mis-solicitudes", status_code=303)
         except DomainError as exc:
             db.rollback()
@@ -178,9 +269,9 @@ def create_app(settings: Settings | None = None, engine=None, create_tables: boo
         verify_csrf(request, csrf)
         found = app.state.requests.find_by_code_and_phone(db, code, phone)
         if not found:
-            flash(request, "No encontramos una solicitud con ese código y celular.", "error")
+            flash(request, "No encontramos una solicitud con ese cÃ³digo y celular.", "error")
         elif found.consumer_session_id != request.session.get("consumer_id"):
-            # La consulta por código + celular permite recuperar el estado sin exponer una lista de terceros.
+            # La consulta por cÃ³digo + celular permite recuperar el estado sin exponer una lista de terceros.
             return render(request, templates, "my_requests.html", {"requests": [], "lookup_request": found})
         return RedirectResponse("/mis-solicitudes", status_code=303)
 
@@ -206,7 +297,7 @@ def create_app(settings: Settings | None = None, engine=None, create_tables: boo
             request.session.clear()
             request.session["producer_id"] = producer.id
             csrf_token(request)
-            flash(request, f"¡Bienvenido(a), {producer.name}! Tu cuenta está lista.")
+            flash(request, f"Â¡Bienvenido(a), {producer.name}! Tu cuenta estÃ¡ lista.")
             return RedirectResponse("/panel", status_code=303)
         except DomainError as exc:
             db.rollback()
@@ -239,7 +330,7 @@ def create_app(settings: Settings | None = None, engine=None, create_tables: boo
     def logout(request: Request, csrf: str = Form(...)):
         verify_csrf(request, csrf)
         request.session.clear()
-        flash(request, "La sesión se cerró correctamente.")
+        flash(request, "La sesiÃ³n se cerrÃ³ correctamente.")
         return RedirectResponse("/", status_code=303)
 
     @app.get("/panel", response_class=HTMLResponse, name="dashboard")
@@ -279,7 +370,7 @@ def create_app(settings: Settings | None = None, engine=None, create_tables: boo
             photo_path = app.state.images.save(photo)
             product = app.state.products.create(db, producer.id, data, photo_path)
             db.commit()
-            flash(request, f"{product.name} quedó publicado en el catálogo.")
+            flash(request, f"{product.name} quedÃ³ publicado en el catÃ¡logo.")
             return RedirectResponse("/panel", status_code=303)
         except DomainError as exc:
             db.rollback()
@@ -318,7 +409,7 @@ def create_app(settings: Settings | None = None, engine=None, create_tables: boo
             db.commit()
             if photo_path and old_photo:
                 app.state.images.delete(old_photo)
-            flash(request, "La publicación se actualizó correctamente.")
+            flash(request, "La publicaciÃ³n se actualizÃ³ correctamente.")
             return RedirectResponse("/panel", status_code=303)
         except DomainError as exc:
             db.rollback()
@@ -336,7 +427,7 @@ def create_app(settings: Settings | None = None, engine=None, create_tables: boo
             product = app.state.products.owned(db, product_id, producer.id, lock=True)
             app.state.products.change_status(product, status)
             db.commit()
-            flash(request, "El estado de la publicación se actualizó.")
+            flash(request, "El estado de la publicaciÃ³n se actualizÃ³.")
         except DomainError as exc:
             db.rollback()
             flash(request, str(exc), "error")
@@ -354,7 +445,7 @@ def create_app(settings: Settings | None = None, engine=None, create_tables: boo
             app.state.products.delete(db, product)
             db.commit()
             app.state.images.delete(old_photo)
-            flash(request, "La publicación se eliminó.")
+            flash(request, "La publicaciÃ³n se eliminÃ³.")
         except DomainError as exc:
             db.rollback()
             flash(request, str(exc), "error")
@@ -369,7 +460,7 @@ def create_app(settings: Settings | None = None, engine=None, create_tables: boo
         try:
             item = app.state.requests.accept(db, request_id, producer.id)
             db.commit()
-            flash(request, f"La solicitud {item.code} fue aceptada y el inventario se actualizó.")
+            flash(request, f"La solicitud {item.code} fue aceptada y el inventario se actualizÃ³.")
         except DomainError as exc:
             db.rollback()
             flash(request, str(exc), "error")
@@ -399,21 +490,21 @@ def create_app(settings: Settings | None = None, engine=None, create_tables: boo
             return RedirectResponse("/productores/ingresar", status_code=303)
         app.state.notifications.mark_all_read(db, producer.id)
         db.commit()
-        flash(request, "Notificaciones marcadas como leídas.")
+        flash(request, "Notificaciones marcadas como leÃ­das.")
         return RedirectResponse("/panel", status_code=303)
 
     @app.exception_handler(HTTPException)
     async def http_exception_handler(request: Request, exc: HTTPException):
         if exc.status_code == 404:
-            return render(request, templates, "error.html", {"title": "Página no encontrada", "message": "El recurso solicitado no existe."}, 404)
+            return render(request, templates, "error.html", {"title": "PÃ¡gina no encontrada", "message": "El recurso solicitado no existe."}, 404)
         return JSONResponse({"detail": exc.detail}, status_code=exc.status_code, headers=exc.headers)
 
     @app.exception_handler(Exception)
     async def unexpected_exception_handler(request: Request, exc: Exception):
         # Registrar el detalle en servidor sin exponer trazas al navegador.
-        logger.exception("Error no controlado durante una petición", exc_info=exc)
+        logger.exception("Error no controlado durante una peticiÃ³n", exc_info=exc)
         return render(request, templates, "error.html", {
-            "title": "Ocurrió un error", "message": "No fue posible completar la operación. Inténtalo nuevamente."
+            "title": "OcurriÃ³ un error", "message": "No fue posible completar la operaciÃ³n. IntÃ©ntalo nuevamente."
         }, 500)
 
     return app

@@ -1,0 +1,158 @@
+﻿
+{% extends 'base.html' %}
+
+{% block title %}{{ product.name }} · AgriMarket{% endblock %}
+
+{% block content %}
+<a class="back" href="/">← Volver al catálogo</a>
+
+<div class="detail-layout reference-detail">
+  <div class="detail-photo">
+    <img src="{{ product.image_path }}" alt="{{ product.name }}">
+  </div>
+
+  <section class="detail-copy">
+    <span class="tag">{{ categories.get(product.category, product.category) }}</span>
+    <span class="reference-label">Demostración interactiva</span>
+
+    <h1>{{ product.name }}</h1>
+
+    <p class="lead">{{ product.description }}</p>
+
+    <div class="reference-info">
+      <div>
+        <span>Unidad de referencia</span>
+        <strong>{{ product.unit }}</strong>
+      </div>
+      <div>
+        <span>Precio ilustrativo</span>
+        <strong>${{ "{:,.0f}".format(demo_price).replace(",", ".") }} COP</strong>
+      </div>
+      <div>
+        <span>Disponibilidad comercial</span>
+        <strong>No comercial</strong>
+      </div>
+    </div>
+
+    <div class="producer-box">
+      <strong>🌱 Producto del catálogo de referencia</strong>
+      <span>Ficha informativa para explorar AgriMarket.</span>
+      <span>Este producto no corresponde a una publicación real.</span>
+    </div>
+
+    <div class="form-card reference-demo-notice">
+      <h2>Simulador de compra</h2>
+
+      <p class="lead">
+        Experimenta cómo funcionaría una compra en AgriMarket.
+        Los valores son ilustrativos y no representan precios comerciales.
+      </p>
+
+      <div class="form-group">
+        <label for="quantity">Cantidad ({{ product.unit }})</label>
+        <input
+          type="number"
+          id="quantity"
+          data-unit="{{ product.unit }}"
+          min="1"
+          max="100"
+          step="1"
+          value="1"
+        >
+      </div>
+
+      <div class="reference-purchase-summary">
+        <div>
+          <span>Precio por unidad</span>
+          <strong id="unit-price">
+            ${{ "{:,.0f}".format(demo_price).replace(",", ".") }} COP
+          </strong>
+        </div>
+
+        <div>
+          <span>Cantidad seleccionada</span>
+          <strong id="selected-quantity">1 {{ product.unit }}</strong>
+        </div>
+
+        <div class="reference-total">
+          <span>Subtotal estimado</span>
+          <strong id="purchase-total">
+            ${{ "{:,.0f}".format(demo_price).replace(",", ".") }} COP
+          </strong>
+        </div>
+      </div>
+
+      <button class="btn full" type="button" id="simulate-purchase">
+        Simular compra
+      </button>
+
+      <p id="purchase-message" class="muted" role="status" aria-live="polite">
+        Esta simulación no genera pedidos ni solicitudes reales.
+      </p>
+
+      <small class="muted">
+        No se realizan pagos, no se contacta a productores y no se modifica
+        ningún inventario.
+      </small>
+    </div>
+  </section>
+</div>
+
+<script>
+function initializeReferencePurchase() {
+  const price = Number("{{ demo_price }}");
+
+  const quantityInput = document.getElementById("quantity");
+  const unit = quantityInput.dataset.unit;
+  const selectedQuantity = document.getElementById("selected-quantity");
+  const purchaseTotal = document.getElementById("purchase-total");
+  const purchaseButton = document.getElementById("simulate-purchase");
+  const purchaseMessage = document.getElementById("purchase-message");
+
+  const formatCOP = function (value) {
+    return "$" + value.toLocaleString("es-CO") + " COP";
+  };
+
+  function updateSummary() {
+    const quantity = Number.parseInt(quantityInput.value, 10);
+
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100) {
+      selectedQuantity.textContent = "Cantidad no válida";
+      purchaseTotal.textContent = "—";
+      purchaseButton.disabled = true;
+      return;
+    }
+
+    purchaseButton.disabled = false;
+    selectedQuantity.textContent = quantity + " " + unit;
+    purchaseTotal.textContent = formatCOP(price * quantity);
+
+    purchaseMessage.textContent =
+      "Esta simulación no genera pedidos ni solicitudes reales.";
+  }
+
+  quantityInput.addEventListener("input", updateSummary);
+
+  purchaseButton.addEventListener("click", function () {
+    const quantity = Number.parseInt(quantityInput.value, 10);
+
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 100) {
+      return;
+    }
+
+    purchaseMessage.textContent =
+      "¡Simulación completada! Seleccionaste " +
+      quantity + " " + unit +
+      " por un valor ilustrativo de " +
+      formatCOP(price * quantity) +
+      ". No se generó ninguna compra real.";
+
+    purchaseMessage.classList.add("success");
+  });
+
+  updateSummary();
+}
+
+initializeReferencePurchase();
+</script>
+{% endblock %}
