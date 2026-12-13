@@ -17,7 +17,7 @@ AgriMarket es una página web que pone en contacto directo a productores agríco
 
 ## 1. Antes de empezar
 
-Necesitas un navegador actualizado, en computador o celular, y la dirección web de AgriMarket. Si la aplicación está instalada en tu propio computador, la dirección suele ser `http://127.0.0.1:8000`.
+Necesitas un navegador actualizado, en computador o celular. Entra a <https://agrimarket-web-production.up.railway.app>. Si instalaste la aplicación en tu propio computador, la dirección suele ser `http://127.0.0.1:8000`.
 
 | Si eres… | ¿Necesitas cuenta? | Qué puedes hacer |
 |---|---|---|
@@ -177,7 +177,7 @@ El panel no se actualiza solo. Recarga la página con frecuencia para ver solici
    | **Unidad de venta** | Libra, kilo, arroba, bulto, unidad, docena, canastilla o atado |
    | **Precio en pesos colombianos** | Precio por unidad de venta, sin puntos ni decimales. Mínimo $50 |
    | **Cantidad disponible** | Número entero, mínimo 1 |
-   | **Fotografía** | Opcional. JPG, PNG o WEBP de hasta 10 MB |
+   | **Fotografía** | Opcional. JPG, PNG o WEBP de hasta 10 MB y 20 megapíxeles |
 
 3. Presiona **Publicar producto**. Aparecerá de inmediato en el catálogo.
 
@@ -255,8 +255,6 @@ Así se evita prometer el mismo producto a dos personas.
 
 ## 5. Problemas frecuentes
 
-> **Tildes extrañas en algunos avisos.** En esta versión, ciertos mensajes se ven con símbolos, por ejemplo «sesiÃ³n» en lugar de «sesión». Es un error de presentación y no afecta tus datos. Aquí los mensajes aparecen bien escritos.
-
 ### Consumidores
 
 | Lo que ocurre | Por qué | Solución |
@@ -278,6 +276,7 @@ Así se evita prometer el mismo producto a dos personas.
 | «Este correo ya tiene una cuenta.» | Ya te registraste con ese correo | Ingresa con él o usa otro |
 | «La contraseña debe tener al menos 6 caracteres e incluir un número.» | La contraseña es muy simple | Usa una más larga, con algún número |
 | «La fotografía supera el tamaño máximo permitido de 10 MB.» | El archivo es muy pesado | Usa una foto de menor tamaño |
+| «La fotografía supera las dimensiones máximas permitidas.» | La imagen tiene más de 20 megapíxeles, algo común en celulares recientes | Baja la resolución de la cámara o reduce la foto |
 | «Utiliza una fotografía JPG, PNG o WEBP válida.» | El formato no se admite, por ejemplo HEIC | Convierte la foto a JPG |
 | «No hay suficientes unidades para aceptar esta solicitud.» | Bajaste la cantidad después de recibirla | Corrige la cantidad o rechaza la solicitud |
 | «Esta solicitud ya fue respondida.» | Se respondió en otra pestaña o dispositivo | Recarga el panel |
@@ -305,7 +304,7 @@ Esta sección es para quien instala o administra la aplicación. La arquitectura
 
 ### 6.1 Instalación local en Windows
 
-Requisito: Python 3.11 o superior. En PowerShell, desde la carpeta del proyecto:
+Requisito: Python 3.12 o superior. En PowerShell, desde la carpeta del proyecto:
 
 ```powershell
 py -m venv .venv
@@ -346,41 +345,65 @@ Abre `http://127.0.0.1:8000`. Para detenerla, presiona `Ctrl + C`. En los siguie
 
 > **No uses los datos de demostración en un sitio público:** sus contraseñas son conocidas.
 
-### 6.2 Despliegue con Docker y PostgreSQL
+### 6.2 Despliegue en producción
+
+La versión pública está en <https://agrimarket-web-production.up.railway.app>. Funciona en Railway, con PostgreSQL como base de datos y Cloudinary para guardar las fotografías.
+
+Con `APP_ENV=production`, la aplicación no arranca si falta alguna de estas condiciones:
+
+- `DATABASE_URL` apunta a PostgreSQL.
+- `AUTO_CREATE_TABLES` está en `false`. Las tablas se crean con `alembic upgrade head`, que el contenedor ejecuta al iniciar.
+- `IMAGE_STORAGE_BACKEND` es `cloudinary` y están definidas sus credenciales.
+- `SECRET_KEY` es propia y tiene al menos 32 caracteres.
+
+Para crear el productor inicial y sus 5 ofertas, define `INITIALIZE_MARKETPLACE=true` y `MARKETPLACE_PRODUCER_PASSWORD`. Si no lo activas, el catálogo solo muestra las fichas de referencia hasta que alguien se registre y publique.
+
+Define los secretos en la plataforma de despliegue, nunca en archivos del repositorio.
+
+### 6.3 Docker Compose
+
+Ejecuta la aplicación junto con PostgreSQL en tu computador. También usa el modo de producción, por lo que necesita una cuenta de Cloudinary.
 
 1. Copia `.env.example` como `.env`.
-2. Cambia `SECRET_KEY` (mínimo 32 caracteres aleatorios) y `POSTGRES_PASSWORD`.
-3. Ejecuta:
+2. Reemplaza `SECRET_KEY`, `MARKETPLACE_PRODUCER_PASSWORD` y las credenciales de Cloudinary.
+3. Agrega una línea con `POSTGRES_PASSWORD`, que no viene en el ejemplo. Usa solo letras y números, porque forma parte de la dirección de conexión. No necesitas cambiar `DATABASE_URL`: Compose la define.
+4. Si vas a usarla sin HTTPS, cambia `SESSION_HTTPS_ONLY` a `false`. De lo contrario, los formularios y el ingreso pueden fallar.
+5. Ejecuta:
 
    ```bash
    docker compose up --build -d
    docker compose ps
    ```
 
-En este modo no se cargan productores ni ofertas iniciales: el catálogo solo muestra las fichas de referencia hasta que alguien se registre y publique.
+Abre `http://localhost:8000`.
 
-Para un sitio público, usa HTTPS mediante un proxy inverso y define `SESSION_HTTPS_ONLY=true`. Si activas esa opción sin HTTPS, los formularios y el ingreso dejarán de funcionar.
-
-### 6.3 Variables de configuración
+### 6.4 Variables de configuración
 
 | Variable | Para qué sirve | Valor por defecto |
 |---|---|---|
 | `APP_ENV` | `development` o `production` | `development` |
 | `SECRET_KEY` | Firma las sesiones. Obligatoria en producción | Clave solo para desarrollo |
 | `DATABASE_URL` | Conexión a la base de datos | SQLite, archivo `agrimarket.db` |
-| `AUTO_CREATE_TABLES` | Crea tablas y ofertas iniciales al arrancar | Activa solo en desarrollo |
-| `MARKETPLACE_PRODUCER_PASSWORD` | Contraseña del productor inicial | Sin valor |
+| `AUTO_CREATE_TABLES` | Crea las tablas y las ofertas iniciales al arrancar | Activa solo en desarrollo |
+| `INITIALIZE_MARKETPLACE` | Crea las ofertas iniciales aunque las tablas se manejen con Alembic | `false` |
+| `MARKETPLACE_PRODUCER_PASSWORD` | Contraseña del productor inicial. Solo se usa al crearlo | Sin valor |
 | `SESSION_HTTPS_ONLY` | Limita la sesión a HTTPS | `false` |
 | `SESSION_COOKIE` | Nombre de la cookie de sesión | `agrimarket_session` |
-| `UPLOAD_DIR` | Carpeta de fotografías | `static/uploads` |
+| `IMAGE_STORAGE_BACKEND` | Dónde se guardan las fotos: `local` o `cloudinary` | `local` |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Credenciales de Cloudinary. Se pueden reemplazar por `CLOUDINARY_URL` | Sin valor |
+| `CLOUDINARY_FOLDER` | Carpeta de las fotos en Cloudinary | `agrimarket/productos` |
+| `UPLOAD_DIR` | Carpeta de las fotos en modo `local` | `static/uploads` |
 | `MAX_UPLOAD_BYTES` | Tamaño máximo de cada foto | `10485760` (10 MB) |
-| `APP_PORT` | Puerto publicado por Docker | `8000` |
-| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Base de datos en Docker | `agrimarket`, `agrimarket`, sin valor (obligatoria) |
+| `PORT` | Puerto interno del contenedor. Railway lo asigna | `8000` |
+| `APP_PORT` | Puerto publicado por Docker Compose | `8000` |
+| `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` | Base de datos en Docker Compose | `agrimarket`, `agrimarket`, sin valor (obligatoria) |
 
-### 6.4 Comprobación y mantenimiento
+El límite de 20 megapíxeles solo se aplica cuando las fotos se guardan en Cloudinary.
 
-- **Estado:** abre `/health`. Debe responder `"status": "ok"`.
-- **Registros en Docker:** `docker compose logs -f web`.
+### 6.5 Comprobación y mantenimiento
+
+- **Estado:** abre `/health`. Debe responder `"status":"ok"`.
+- **Registros en Docker Compose:** `docker compose logs -f web`.
 - **Pruebas automatizadas:** `pytest -q`.
-- **Copias de seguridad:** respalda la base de datos y las fotografías. En Docker están en los volúmenes `agrimarket_db` y `agrimarket_uploads`.
+- **Copias de seguridad:** respalda la base de datos y las fotografías. En producción, las fotos están en Cloudinary. En modo `local`, están en `static/uploads`.
 - **Contraseñas y cuentas:** no hay pantalla de administración. Restablecer una contraseña o desactivar una cuenta requiere intervenir la base de datos.
