@@ -5,12 +5,12 @@
 @media(max-width:700px){.container{width:min(100% - 28px,600px)}.nav-wrap{height:auto;min-height:70px;align-items:flex-start;padding:13px 0;flex-direction:column;gap:9px}nav{gap:15px;flex-wrap:wrap}nav a,.nav-link{font-size:12px}.hero{padding:26px 22px;margin-bottom:32px}.hero-art{display:none}.hero h1{font-size:34px}.hero p:not(.eyebrow){font-size:14px}.product-grid{grid-template-columns:repeat(2,1fr);gap:11px}.product-photo{height:125px}.product-info{padding:12px}.product-info h3{font-size:14px}.detail-layout,.auth-wrap,.auth-wrap.register{grid-template-columns:1fr;gap:22px}.detail-photo{height:280px}.detail-copy h1{font-size:30px}.auth-wrap{margin:15px auto}.auth-intro h1{font-size:32px}.dashboard-welcome{align-items:flex-start;gap:15px;flex-direction:column}.stats{gap:8px}.stats div{padding:13px}.stats strong{font-size:22px}.stats span{font-size:10px}.form-grid{grid-template-columns:1fr}.form-grid .wide{grid-column:auto}.lookup{align-items:stretch;flex-direction:column}.footer-inner{padding:15px 0;align-items:flex-start;flex-direction:column;gap:5px}.actions{flex-wrap:wrap}.reject-form{flex-wrap:wrap}.reject-form select{max-width:none;flex:1}.page{padding-top:18px}.section-head h1,.section-head h2{font-size:23px}}
 
 
-/* Separaci?n entre las secciones del cat?logo */
+/* Separación entre las secciones del catálogo */
 .catalog-section {
     margin-top: 38px;
 }
 
-/* Cat?logo de referencia */
+/* Catálogo de referencia */
 .reference-section {
     margin-top: 55px;
     padding-top: 28px;
@@ -83,7 +83,7 @@
     letter-spacing: .4px;
 }
 
-/* Tarjetas interactivas del cat?logo de referencia */
+/* Tarjetas interactivas del catálogo de referencia */
 .reference-card-link {
     display: block;
     color: inherit;
