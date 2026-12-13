@@ -6,6 +6,7 @@ AgriMarket es una aplicación web académica que permite publicar productos agr�
 
 - **Aplicación:** https://agrimarket-web-production.up.railway.app
 - **Repositorio:** https://github.com/XxxStevenxxX/AgriMarket-PY
+- **Manual de usuario:** [docs/MANUAL_DE_USUARIO.md](docs/MANUAL_DE_USUARIO.md)
 - **Documentación API:** `/api/docs`
 
 ## Funcionalidades principales
