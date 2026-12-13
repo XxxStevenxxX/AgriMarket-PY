@@ -5,11 +5,18 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PIP_NO_CACHE_DIR=1
 
 WORKDIR /app
+
 COPY requirements.txt ./requirements.txt
 RUN pip install --upgrade pip && pip install -r requirements.txt
+
 COPY . .
-RUN mkdir -p /app/static/uploads && useradd --create-home --uid 10001 appuser \
+
+RUN mkdir -p /app/static/uploads \
+    && useradd --create-home --uid 10001 appuser \
     && chown -R appuser:appuser /app
+
 USER appuser
+
 EXPOSE 8000
-CMD ["sh", "-c", "alembic upgrade head && uvicorn main:app --host 0.0.0.0 --port 8000 --workers 2"]
+
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn main:app --host 0.0.0.0 --port \"${PORT:-8000}\" --workers 1"]
