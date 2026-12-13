@@ -1,155 +1,210 @@
-# AgriMarket Python · versión integrada POO
+# AgriMarket Python
 
-Aplicación web en Python que reconstruye el MVP AgriMarket 2.1 con arquitectura orientada a objetos, persistencia relacional y una interfaz web servida por FastAPI/Jinja2.
+**Marketplace agrícola para conectar productores y consumidores.**
 
-## 1. Alcance funcional integrado
+AgriMarket es una aplicación web académica que permite publicar productos agrícolas, consultar la oferta disponible y gestionar solicitudes de compra. Esta versión está desarrollada con Python y FastAPI, utiliza una base de datos relacional y cuenta con despliegue en Railway.
 
-| Módulo del MVP original | Implementación Python |
-|---|---|
-| Catálogos y datos de referencia | `agrimarket/constants.py`: categorías, unidades, departamentos, tipos de producción y motivos de rechazo. |
-| Registro e ingreso del productor | `services/auth.py`, entidad `Producer`, sesiones firmadas y hash de contraseña Argon2. |
-| Catálogo, búsqueda y filtros | `services/catalog.py`: palabra clave, categoría, departamento y disponibilidad. |
-| Publicación y mantenimiento de productos | `services/products.py`: crear, editar, pausar, reactivar, eliminar y cargar fotografías. |
-| Disponibilidad e inventario | Reserva lógica a partir de solicitudes pendientes; aceptación descuenta inventario; rechazo libera la reserva. |
-| Solicitudes del consumidor | `services/requests.py`: datos de contacto, cantidad, nota, código AG-1001, precio histórico y consulta de estado. |
-| Notificaciones del productor | `services/notifications.py`: avisos, contador y marcación como leídos. |
-| Validaciones y seguridad | Validación de correo, contraseña y celular colombiano; Argon2; CSRF; sesión HttpOnly firmada. |
-| Persistencia | SQLAlchemy con SQLite para desarrollo y PostgreSQL para despliegue. |
-| Imágenes | Validación de tipo/contenido y tamaño máximo de 10 MB; nombres aleatorios en almacenamiento persistente. Las fotos se redimensionan a un máximo de 800 px y se comprimen como JPEG. |
-| Interfaz | Catálogo público, detalle, solicitud, seguimiento, registro, ingreso, panel del productor y formularios. |
+- **Aplicación:** https://agrimarket-web-production.up.railway.app
+- **Repositorio:** https://github.com/XxxStevenxxX/AgriMarket-PY
+- **Documentación API:** `/api/docs`
 
-El consumidor no necesita crear una cuenta. Puede ver sus solicitudes desde el navegador donde las generó o recuperarlas con el código de solicitud y el celular usado. Las notificaciones se almacenan en PostgreSQL y se muestran al cargar el panel; esta versión no incorpora notificaciones push ni WebSocket en tiempo real. El productor administra las publicaciones y responde las solicitudes desde un panel privado.
+## Funcionalidades principales
 
-## 2. Arquitectura POO
+### Consumidores
+- Consultar el catálogo público y filtrar publicaciones por palabra clave, categoría, departamento y disponibilidad.
+- Ver el detalle de cada publicación y enviar una solicitud indicando cantidad, datos de contacto y una nota opcional.
+- Consultar las solicitudes creadas durante la sesión del navegador.
+- Recuperar una solicitud mediante su código —por ejemplo, `AG-1001`— y el celular registrado, sin necesidad de crear una cuenta.
+- Consultar el estado de la solicitud y, cuando corresponda, el motivo de rechazo.
 
-```text
-HTTP / Jinja2
-    │
-    ▼
-agrimarket/web.py                 Controladores y composición de la aplicación
-    │
-    ├── AuthService                Registro e inicio de sesión
-    ├── CatalogService             Catálogo y filtros
-    ├── ProductService             Publicaciones, propiedad e inventario
-    ├── PurchaseRequestService     Solicitudes y reglas transaccionales
-    ├── NotificationService        Notificaciones del productor
-    └── ImageStorageService        Validación y almacenamiento de fotografías
-    │
-    ▼
-SQLAlchemy ORM / modelos
-    ├── Producer
-    ├── Product
-    ├── PurchaseRequest
-    ├── Notification
-    └── SequenceCounter
-    │
-    ▼
-SQLite (desarrollo) / PostgreSQL (despliegue)
+### Productores
+- Registrarse e iniciar sesión en un panel privado.
+- Crear, editar, pausar, reactivar y eliminar publicaciones.
+- Administrar cantidades disponibles y fotografías de los productos.
+- Consultar y gestionar las solicitudes recibidas, aceptándolas o rechazándolas con un motivo.
+- Consultar las notificaciones generadas por la actividad de los consumidores.
+
+### Catálogo e inventario
+- El catálogo público distingue entre publicaciones reales de productores y productos de referencia informativos. Los precios mostrados para productos de referencia son ilustrativos y no representan ofertas de compra.
+- Una solicitud pendiente reserva unidades de manera lógica, sin descontarlas todavía del inventario físico.
+- Cuando el productor acepta la solicitud, se descuenta la cantidad correspondiente.
+- Cuando la rechaza, la reserva se libera y las unidades vuelven a estar disponibles.
+- La solicitud conserva una copia del nombre del producto, unidad y precio al momento de su creación, para mantener el valor histórico.
+
+### Imágenes
+- Admite fotografías JPG, PNG y WEBP, con validación del contenido y un tamaño máximo configurable —10 MB por defecto—.
+- Las imágenes se optimizan antes de almacenarse: se ajustan a un máximo de 800 px por lado y se convierten a JPEG.
+- En producción, las imágenes se guardan en **Cloudinary**; el proyecto también conserva un servicio de almacenamiento local para desarrollo.
+
+## Tecnologías
+
+| Área | Tecnología | Uso |
+|---|---|---|
+| Lenguaje | Python 3.12 | Lógica de aplicación y servicios |
+| Backend | FastAPI y Uvicorn | Rutas HTTP, controladores y servidor ASGI |
+| Interfaz | Jinja2, HTML y CSS | Plantillas y presentación web |
+| Persistencia | SQLAlchemy 2 | ORM y acceso a datos |
+| Base de datos | SQLite / PostgreSQL | SQLite para desarrollo y PostgreSQL en producción |
+| Migraciones | Alembic | Control de cambios del esquema de base de datos |
+| Imágenes | Pillow y Cloudinary | Validación, optimización y almacenamiento externo |
+| Seguridad | Argon2, sesiones firmadas y CSRF | Protección de contraseñas y formularios |
+| Contenedores | Docker | Empaquetado de la aplicación y dependencias |
+| Despliegue | Railway | Ejecución de la aplicación y PostgreSQL administrado |
+| Versionamiento | Git y GitHub | Ramas, commits y Pull Requests |
+
+## Arquitectura
+
+La aplicación utiliza una **arquitectura modular por capas**, organizada para separar la presentación, las reglas de negocio, la persistencia y los servicios externos.
+
+```mermaid
+flowchart TD
+    A[Usuario / navegador] --> B[FastAPI - web.py]
+    B --> C[Jinja2 - HTML - CSS]
+    B --> D[Servicios de aplicación]
+    D --> E[SQLAlchemy ORM]
+    E --> F[(SQLite - desarrollo)]
+    E --> G[(PostgreSQL - producción)]
+    D --> H[Servicio de imágenes]
+    H --> I[Cloudinary - producción]
+    H --> J[Almacenamiento local - desarrollo]
 ```
 
-Los servicios concentran reglas de negocio; los modelos representan entidades; la capa web recibe y responde solicitudes HTTP. La aplicación no guarda contraseñas en texto plano ni depende de `localStorage` para persistir la información comercial.
+Responsabilidades principales:
+- **Presentación y rutas:** `agrimarket/web.py` recibe las solicitudes HTTP, valida formularios y prepara las respuestas.
+- **Servicios:** `agrimarket/services/` concentra los procesos de autenticación, catálogo, productos, solicitudes, notificaciones e imágenes.
+- **Modelos y persistencia:** `agrimarket/models.py` define las entidades y SQLAlchemy gestiona su relación con la base de datos.
+- **Configuración y seguridad:** `config.py` centraliza variables de entorno; `security.py` contiene funciones de seguridad y validación.
+- **Infraestructura:** Alembic administra las migraciones; Docker empaqueta la aplicación; Railway aloja la aplicación y PostgreSQL; Cloudinary almacena las imágenes.
 
-## 3. Requisitos
+## Seguridad y reglas de negocio
 
-- Python 3.11 o superior (la imagen Docker usa Python 3.12).
-- Para desarrollo: SQLite, incluido en Python.
-- Para despliegue: Docker y Docker Compose, que ejecutan PostgreSQL.
+- Las contraseñas de los productores se almacenan mediante hash Argon2, nunca en texto plano.
+- La aplicación utiliza sesiones firmadas en cookies `HttpOnly`, protección CSRF en los formularios y cookies `Secure` en producción.
+- Las operaciones de solicitudes e inventario se procesan con transacciones para mantener la consistencia de los datos.
+- En producción, las tablas se administran mediante migraciones Alembic; no se utiliza la creación automática de tablas.
+- Las credenciales y claves se configuran mediante variables de entorno. No se deben incluir secretos reales en el repositorio.
 
-## 4. Ejecutar localmente en Windows (PowerShell)
+## Ejecutar localmente
+
+### Requisitos
+- Python 3.12 o superior.
+- Git.
+- Para el modo local predeterminado se utiliza SQLite, incluido con Python.
+
+### Windows PowerShell
 
 ```powershell
+git clone https://github.com/XxxStevenxxX/AgriMarket-PY.git
 cd AgriMarket-PY
 py -3.12 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 pip install -r requirements-dev.txt
-$env:APP_ENV = "development"
-$env:DATABASE_URL = "sqlite:///./agrimarket.db"
-$env:SECRET_KEY = "clave-local-de-desarrollo-no-usar-en-produccion"
+$env:APP_ENV = 'development'
+$env:DATABASE_URL = 'sqlite:///./agrimarket.db'
+$env:SECRET_KEY = 'clave-local-de-desarrollo-cambiar-antes-de-produccion'
 uvicorn main:app --reload
 ```
 
-Abre `http://127.0.0.1:8000`. La documentación OpenAPI está en `http://127.0.0.1:8000/api/docs` y el health check en `/health`.
+Abre `http://127.0.0.1:8000`. La documentación OpenAPI está disponible en `http://127.0.0.1:8000/api/docs` y el estado de salud en `http://127.0.0.1:8000/health`.
 
-En desarrollo, las tablas se crean automáticamente. Para cargar el catálogo y las cuentas ficticias del prototipo original, detén la aplicación y ejecuta:
+En desarrollo, las tablas se crean automáticamente. Para cargar los datos ficticios del prototipo local, detén el servidor y ejecuta:
 
 ```powershell
 python -m agrimarket.seed_demo
 ```
 
-Todas las cuentas de demostración usan `demo123`; la cuenta principal es `productor@demo.com`. **Estos datos son exclusivamente para desarrollo y no deben cargarse ni conservarse en producción.**
+Las cuentas y contraseñas creadas por `seed_demo` son exclusivamente para desarrollo y no deben reutilizarse en producción.
 
-## 5. Pruebas automatizadas
+## Pruebas automatizadas
+
+Ejecuta la suite con:
 
 ```powershell
 pytest -q
 ```
 
-La suite cubre registro y hash de contraseña, catálogo y filtros, ciclo CRUD de productos, permisos de propietario, reservas y aceptación/rechazo de solicitudes, notificaciones, procesamiento de imágenes, consulta privada por código y celular, flujo web y health check.
+La última ejecución registrada durante la preparación de esta versión completó **38 pruebas aprobadas**. La suite cubre flujos de negocio, autenticación, productos, inventario, concurrencia, solicitudes, notificaciones, inicialización del catálogo, imágenes y endpoints web.
 
-## 6. Despliegue con Docker y PostgreSQL
+## Despliegue
 
-1. Copia `.env.example` como `.env`.
-2. Sustituye `SECRET_KEY` por un secreto aleatorio largo y `POSTGRES_PASSWORD` por una clave fuerte. No reutilices los valores de ejemplo.
-3. Para una publicación pública, configura HTTPS mediante un proxy inverso (por ejemplo, Caddy, Nginx o el balanceador de tu proveedor) y cambia `SESSION_HTTPS_ONLY=true`.
-4. Ejecuta:
+### Railway
+
+La versión publicada se encuentra en:
+
+**https://agrimarket-web-production.up.railway.app**
+
+El entorno de producción utiliza:
+- Un servicio web construido a partir del `Dockerfile`.
+- PostgreSQL como base de datos.
+- Cloudinary para almacenar las fotografías.
+- Variables de entorno de Railway para la configuración y los secretos.
+
+Durante el inicio del contenedor, el `Dockerfile` ejecuta `alembic upgrade head` y después inicia Uvicorn utilizando el puerto proporcionado por la plataforma (`PORT`).
+
+Variables principales de producción:
+
+| Variable | Propósito |
+|---|---|
+| `APP_ENV` | Debe ser `production`. |
+| `DATABASE_URL` | URL de conexión de PostgreSQL. |
+| `SECRET_KEY` | Secreto aleatorio de al menos 32 caracteres. |
+| `SESSION_HTTPS_ONLY` | Debe estar en `true` para producción HTTPS. |
+| `AUTO_CREATE_TABLES` | Debe estar en `false`; el esquema se gestiona con Alembic. |
+| `IMAGE_STORAGE_BACKEND` | Debe ser `cloudinary` en producción. |
+| `CLOUDINARY_CLOUD_NAME` | Nombre del espacio de Cloudinary. |
+| `CLOUDINARY_API_KEY` / `CLOUDINARY_API_SECRET` | Credenciales de Cloudinary. |
+| `CLOUDINARY_FOLDER` | Carpeta de destino de las imágenes. |
+| `MAX_UPLOAD_BYTES` | Tamaño máximo permitido para las cargas. |
+| `INITIALIZE_MARKETPLACE` | Activa la inicialización controlada del catálogo inicial. |
+| `MARKETPLACE_PRODUCER_PASSWORD` | Contraseña configurada para el productor inicial; se establece como secreto. |
+
+Consulta `.env.example` como referencia de configuración. **No copies secretos reales a ese archivo ni los publiques en GitHub.** La contraseña del productor inicial debe configurarse directamente en el entorno de despliegue.
+
+### Comprobación del servicio
+
+- Health check de la aplicación: `https://agrimarket-web-production.up.railway.app/health`.
+- Health check de la API: `https://agrimarket-web-production.up.railway.app/api/v1/health`.
+
+### Docker Compose
+
+El repositorio incluye `docker-compose.yml` para ejecutar la aplicación junto con PostgreSQL en un entorno local. Para utilizarlo, crea un archivo `.env` basado en `.env.example`, define además `POSTGRES_PASSWORD` y configura una `SECRET_KEY`, las credenciales de Cloudinary y `MARKETPLACE_PRODUCER_PASSWORD`. Después ejecuta:
 
 ```bash
 docker compose up --build -d
 ```
 
-El contenedor web espera a que PostgreSQL esté saludable, ejecuta `alembic upgrade head` y levanta Uvicorn. La aplicación escucha en el puerto configurado por `APP_PORT` (8000 por defecto).
-
-Comprobar:
-
-```bash
-docker compose ps
-docker compose logs -f web
-curl http://localhost:8000/health
-```
-
-Los volúmenes `agrimarket_db` y `agrimarket_uploads` conservan la base de datos y las fotografías al recrear los contenedores. Configura copias de seguridad periódicas para PostgreSQL y el volumen de imágenes.
-
-## 7. Reglas de inventario y concurrencia
-
-- Al crear una solicitud, se comprueba que el producto esté publicado y que existan unidades suficientes, considerando las solicitudes pendientes.
-- En SQLite, la creación adquiere un bloqueo de escritura mediante una actualización que conserva la cantidad del producto, antes de consultar la disponibilidad. En motores que soportan bloqueos de fila se utiliza `SELECT FOR UPDATE`.
-- Una solicitud pendiente reserva unidades, pero no descuenta el inventario físico.
-- Al aceptar una solicitud, se valida que continúe pendiente y se vuelve a comprobar la disponibilidad. La operación descuenta las unidades y cambia el estado a `aceptada` dentro de la misma transacción.
-- Al rechazar una solicitud, cambia el estado a `rechazada`; al dejar de estar pendiente, sus unidades quedan liberadas.
-- En SQLite, las respuestas de solicitudes también adquieren un bloqueo de escritura antes de consultar su estado. Esto serializa las operaciones de escritura concurrentes.
-- Las notificaciones y las solicitudes se guardan utilizando la misma sesión transaccional.
-- Las solicitudes conservan una copia del nombre, unidad, precio y total para mantener el valor histórico aunque luego cambie la publicación.
-
-Las pruebas automatizadas incluyen escenarios de creación y aceptación simultánea de solicitudes. En el entorno evaluado con SQLite, ambos escenarios finalizaron sin sobreventa.
-
-Para un despliegue multiusuario en producción se recomienda PostgreSQL, que ofrece bloqueos de fila y un comportamiento transaccional más adecuado para este escenario. SQLite se utiliza principalmente para desarrollo local y pruebas.
-
-
-## 8. Diferencias respecto al MVP Vue 2.1 y límites
-
-Esta entrega es una **reimplementación Python** del alcance funcional documentado; no es una conversión automática ni comparte base de datos con la aplicación Vue. La interfaz visual reproduce la estructura y las tareas principales, pero no copia cada componente visual ni cada detalle de animación de Vue.
-
-Se incorporan infraestructura y controles que el prototipo local no tenía: PostgreSQL, sesiones de servidor, Argon2, CSRF, transacciones y almacenamiento de imágenes en volumen persistente. En cambio, continúan fuera del alcance: pasarela de pagos, cálculo/cobro de envíos, logística, seguimiento de entregas, administración de usuarios, recuperación/verificación de correo y modo offline.
-
-Antes de una operación comercial real todavía se debe realizar una revisión de seguridad independiente, desplegar detrás de HTTPS, configurar backups/monitorización, revisar privacidad y tratamiento de datos personales, y ejecutar pruebas de carga, accesibilidad y usabilidad con productores y consumidores reales. El proyecto incluye una configuración Docker ejecutable; esto no equivale a una certificación de seguridad ni a una validación de disponibilidad productiva.
-
-## 9. Estructura del código
+## Estructura del proyecto
 
 ```text
-AgriMarket_Python/
+AgriMarket-PY/
 ├── agrimarket/
-│   ├── config.py, database.py, models.py, security.py, web.py
-│   ├── constants.py, exceptions.py
-│   ├── services/ (auth, catalog, products, requests, notifications, images)
-│   └── seed_demo.py
-├── templates/                    Plantillas HTML Jinja2
-├── static/css/                   Estilos responsivos
-├── static/uploads/               Fotografías persistentes
-├── migrations/                   Migración inicial Alembic
-├── tests/                        Pruebas automatizadas
-├── Dockerfile, docker-compose.yml
-├── requirements.txt, requirements-dev.txt
-├── .env.example, alembic.ini
-└── main.py
+│   ├── config.py              # Configuración y variables de entorno
+│   ├── database.py            # Motor y sesiones de base de datos
+│   ├── models.py              # Entidades ORM
+│   ├── security.py            # Funciones de seguridad
+│   ├── web.py                 # Aplicación FastAPI y rutas web
+│   ├── constants.py           # Catálogos y constantes
+│   ├── data/                  # Datos iniciales y catálogo de referencia
+│   └── services/              # Reglas de negocio y servicios
+├── migrations/                # Migraciones Alembic
+├── templates/                 # Plantillas Jinja2
+├── static/                    # CSS y recursos estáticos
+├── tests/                     # Pruebas automatizadas
+├── Dockerfile
+├── docker-compose.yml
+├── requirements.txt
+├── requirements-dev.txt
+├── .env.example
+└── main.py                    # Punto de entrada ASGI
 ```
+
+## Alcance y limitaciones
+
+AgriMarket es un proyecto académico funcional y no una plataforma comercial certificada. Esta versión no incluye pasarela de pagos, cálculo ni cobro de envíos, logística, seguimiento de entregas, recuperación o verificación de correo ni notificaciones push en tiempo real. Las notificaciones del productor se consultan desde el panel de la aplicación.
+
+Antes de utilizar la plataforma en una operación comercial real se requieren, entre otras tareas, una auditoría de seguridad independiente, políticas de privacidad y tratamiento de datos, copias de seguridad verificadas, monitorización y pruebas de carga, accesibilidad y usabilidad.
+
+## Licencia y uso
+
+Proyecto desarrollado con fines académicos. Las funcionalidades, datos de referencia y precios ilustrativos se proporcionan para demostración y evaluación.
