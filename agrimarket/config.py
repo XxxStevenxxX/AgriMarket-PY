@@ -26,6 +26,7 @@ class Settings:
     image_storage_backend: str = os.getenv("IMAGE_STORAGE_BACKEND", "local").strip().lower()
     cloudinary_folder: str = os.getenv("CLOUDINARY_FOLDER", "agrimarket/productos").strip("/")
     auto_create_tables: bool = _bool("AUTO_CREATE_TABLES", os.getenv("APP_ENV", "development") == "development")
+    initialize_marketplace: bool = _bool("INITIALIZE_MARKETPLACE", False)
 
     def validate(self) -> None:
         if self.image_storage_backend not in {"local", "cloudinary"}:

@@ -155,8 +155,12 @@ def create_app(settings: Settings | None = None, engine=None, create_tables: boo
     )
 
     should_create = settings.auto_create_tables if create_tables is None else create_tables
+    should_initialize_marketplace = should_create or settings.initialize_marketplace
+
     if should_create:
         Base.metadata.create_all(bind=engine)
+
+    if should_initialize_marketplace:
         with factory() as db:
             try:
                 counter = db.get(SequenceCounter, "purchase_request")
